@@ -1,0 +1,1293 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>D1 Max Console</title>
+<style>
+:root{
+  --bg:#0D1116; --panel:#161C23; --panel2:#1E262F; --line:#2B353F;
+  --ink:#DDE4EA; --muted:#78848F;
+  --teal:#3FB6C1; --ok:#46A96E; --warn:#D9A521; --crit:#E2594B;
+  --mono:"JetBrains Mono",ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;
+}
+*{box-sizing:border-box}
+html,body{height:100%}
+body{
+  margin:0;background:var(--bg);color:var(--ink);
+  font-family:var(--mono);font-size:13px;line-height:1.45;
+  -webkit-font-smoothing:antialiased;
+  overscroll-behavior:none;
+}
+button{font-family:inherit;font-size:inherit;color:inherit;cursor:pointer;
+  background:var(--panel2);border:1px solid var(--line);border-radius:4px;
+  padding:8px 10px;transition:border-color .12s,background .12s}
+button:hover:not(:disabled){border-color:var(--teal)}
+button:disabled{opacity:.32;cursor:not-allowed}
+button:focus-visible{outline:2px solid var(--teal);outline-offset:2px}
+input{font-family:inherit;font-size:inherit;background:var(--bg);color:var(--ink);
+  border:1px solid var(--line);border-radius:4px;padding:7px 8px}
+input:focus-visible{outline:2px solid var(--teal);outline-offset:1px}
+
+/* ---------- authority strip ---------- */
+.strip{
+  position:sticky;top:0;z-index:20;
+  display:flex;align-items:center;flex-wrap:wrap;gap:4px 18px;
+  background:var(--panel);border-bottom:1px solid var(--line);
+  padding:9px 14px;font-size:11px;letter-spacing:.04em;color:var(--muted);
+  padding-top:max(9px,env(safe-area-inset-top));
+}
+.strip b{color:var(--ink);font-weight:500}
+.dot{display:inline-block;width:7px;height:7px;border-radius:50%;margin-right:6px;vertical-align:1px}
+.d-ok{background:var(--ok);box-shadow:0 0 0 3px rgba(70,169,110,.22)}
+.d-warn{background:var(--warn);box-shadow:0 0 0 3px rgba(217,165,33,.22)}
+.d-crit{background:var(--crit);box-shadow:0 0 0 3px rgba(226,89,75,.22)}
+.d-off{background:#48535D}
+.strip .sp{margin-left:auto}
+
+/* ---------- banner ---------- */
+.banner{display:none;padding:10px 14px;font-size:12px;letter-spacing:.03em;
+  border-bottom:1px solid var(--line);text-align:center;font-weight:700}
+.banner.on{display:block}
+.banner.crit{background:rgba(226,89,75,.18);color:var(--crit);
+  border-bottom-color:rgba(226,89,75,.45)}
+.banner.warn{background:rgba(217,165,33,.15);color:var(--warn);
+  border-bottom-color:rgba(217,165,33,.4)}
+
+/* ---------- layout ---------- */
+.wrap{display:grid;grid-template-columns:minmax(0,1fr) 340px;gap:14px;padding:14px;
+  align-items:start}
+@media(max-width:900px){.wrap{grid-template-columns:minmax(0,1fr)}}
+.col{display:flex;flex-direction:column;gap:14px;min-width:0}
+
+.card{background:var(--panel);border:1px solid var(--line);border-radius:6px;overflow:hidden}
+.card > h2{
+  margin:0;padding:9px 12px;font-size:10px;font-weight:500;letter-spacing:.14em;
+  text-transform:uppercase;color:var(--muted);
+  background:var(--panel2);border-bottom:1px solid var(--line)}
+.card .body{padding:12px;display:flex;flex-direction:column;gap:10px}
+
+.row{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+.grid{display:grid;gap:8px}
+.g2{grid-template-columns:repeat(2,minmax(0,1fr))}
+.g3{grid-template-columns:repeat(3,minmax(0,1fr))}
+.g4{grid-template-columns:repeat(4,minmax(0,1fr))}
+.lbl{font-size:10px;letter-spacing:.12em;text-transform:uppercase;color:var(--muted)}
+
+button.on{border-color:var(--teal);background:rgba(63,182,193,.16);color:var(--teal)}
+button.sm{padding:6px 8px;font-size:11px}
+
+/* ---------- drive pad ---------- */
+.pad{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;max-width:280px}
+.pad button{aspect-ratio:1;display:grid;place-items:center;font-size:16px;
+  touch-action:none;user-select:none;-webkit-user-select:none}
+.pad button.held{border-color:var(--teal);background:rgba(63,182,193,.28);color:var(--teal)}
+.pad .blank{visibility:hidden}
+
+.vbar{height:5px;background:var(--bg);border:1px solid var(--line);border-radius:99px;
+  overflow:hidden;position:relative}
+.vbar i{position:absolute;top:0;bottom:0;left:50%;background:var(--teal);transition:none}
+
+/* ---------- safety ---------- */
+.safety{display:flex;gap:10px;align-items:center;padding:12px;
+  border-top:1px solid var(--line);background:var(--panel2)}
+/* On a phone the safety controls must never scroll out of reach. */
+@media(max-width:900px){
+  .safety{position:fixed;left:0;right:0;bottom:0;z-index:30;
+    border-top:1px solid var(--line);
+    padding-bottom:max(12px,env(safe-area-inset-bottom));
+    box-shadow:0 -6px 20px rgba(0,0,0,.45)}
+  body{padding-bottom:84px}
+  .pad button{font-size:20px}
+  .pad{max-width:none}
+}
+.btn-abort{flex:1;padding:13px;font-weight:700;letter-spacing:.1em;font-size:12px}
+.btn-estop{flex:1.3;padding:13px;font-weight:700;letter-spacing:.1em;font-size:12px;
+  background:var(--crit);border-color:var(--crit);color:#2A0B07;
+  box-shadow:0 0 0 3px rgba(226,89,75,.18)}
+.btn-estop:hover:not(:disabled){border-color:#fff}
+.btn-estop.clear{background:var(--panel2);color:var(--warn);border-color:var(--warn);
+  box-shadow:none}
+
+/* ---------- telemetry ---------- */
+table.kv{width:100%;border-collapse:collapse;font-size:11.5px}
+table.kv td{padding:3px 0;vertical-align:top}
+table.kv td:first-child{color:var(--muted);width:44%}
+table.kv td:last-child{text-align:right;font-variant-numeric:tabular-nums}
+.warnv{color:var(--warn)} .critv{color:var(--crit)} .okv{color:var(--ok)}
+
+.temps{display:grid;grid-template-columns:repeat(4,1fr);gap:3px;font-size:10px}
+.temps div{background:var(--bg);border:1px solid var(--line);border-radius:3px;
+  padding:3px 2px;text-align:center;font-variant-numeric:tabular-nums}
+.temps div span{display:block;color:var(--muted);font-size:8.5px;letter-spacing:.06em}
+
+/* ---------- log ---------- */
+#log{height:230px;overflow-y:auto;background:var(--bg);font-size:11px;
+  padding:8px 10px;display:flex;flex-direction:column;gap:2px}
+#log div{display:flex;gap:8px;align-items:baseline}
+#log .t{color:#4E5A65;flex:none}
+#log .tag{flex:none;width:26px}
+#log .msg{flex:none;min-width:96px;overflow-wrap:anywhere}
+#log .det{flex:1;min-width:0;color:var(--muted);overflow-wrap:anywhere}
+.tx .tag{color:var(--teal)} .rx .tag{color:var(--ok)} .sys .tag{color:var(--warn)}
+#log .msg{color:var(--ink)}
+#log .lvl-err .msg{color:var(--crit)}
+
+.hint{font-size:11px;color:var(--muted);line-height:1.55}
+.netline{display:flex;gap:8px;align-items:baseline;font-size:11.5px;
+  background:var(--bg);border:1px solid var(--line);border-radius:4px;padding:8px 10px}
+.netline .dot{flex:none;align-self:center}
+#net-txt{color:var(--muted)}
+#net.ready #net-txt{color:var(--ok)}
+#net.bad #net-txt{color:var(--warn)}
+#btn-wait.on{border-color:var(--warn);background:rgba(217,165,33,.16);color:var(--warn)}
+#btn-rec.on{border-color:var(--crit);background:rgba(226,89,75,.16);color:var(--crit)}
+#map{display:block;width:100%;height:auto;background:var(--bg);
+  border-bottom:1px solid var(--line);touch-action:none;cursor:crosshair}
+#calib-box.ok .dot{background:var(--ok);box-shadow:0 0 0 3px rgba(70,169,110,.22)}
+#calib-box.ok #calib-txt{color:var(--ok)}
+#calib-box.bad .dot{background:var(--crit);box-shadow:0 0 0 3px rgba(226,89,75,.22)}
+#calib-box.bad #calib-txt{color:var(--crit)}
+.mrow{display:flex;gap:8px;align-items:center;padding:6px 8px;border:1px solid var(--line);
+  border-radius:4px;background:var(--bg);margin-bottom:5px}
+.mrow .nm{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--ink)}
+.mrow .ct{color:var(--muted);font-size:10.5px;flex:none}
+.mrow button{padding:5px 9px;font-size:11px}
+#run-txt{color:var(--ink)}
+kbd{background:var(--panel2);border:1px solid var(--line);border-radius:3px;
+  padding:1px 5px;font-size:10px;color:var(--ink)}
+</style>
+</head>
+<body>
+
+<div class="strip">
+  <span id="s-ctrl"><span class="dot d-off"></span><b>DISCONNECTED</b></span>
+  <span>SPEED <b id="s-speed">—</b></span>
+  <span>MODE <b id="s-mode">—</b></span>
+  <span>STATUS <b id="s-motion">—</b></span>
+  <span class="sp">LINK <b id="s-rtt">—</b></span>
+  <span>BATT <b id="s-batt">—</b></span>
+</div>
+
+<div class="banner crit" id="ban-crit"></div>
+<div class="banner warn" id="ban-warn"></div>
+
+<div class="wrap">
+  <!-- ============ LEFT ============ -->
+  <div class="col">
+
+    <div class="card">
+      <h2>Connection</h2>
+      <div class="body">
+        <div class="row">
+          <input id="host" value="192.168.234.1" size="15" aria-label="Robot host">
+          <input id="port" value="8082" size="5" aria-label="Robot UDP port">
+          <button class="sm" data-host="192.168.234.1">Wi-Fi AP</button>
+          <button class="sm" data-host="192.168.168.168">Wired</button>
+        </div>
+        <div class="row">
+          <button id="btn-conn">CONNECT</button>
+          <button id="btn-wait">WAIT FOR ROBOT</button>
+          <button id="btn-disc" disabled>DISCONNECT</button>
+        </div>
+        <div class="netline" id="net">
+          <span class="dot d-off"></span><span id="net-txt">checking network…</span>
+        </div>
+        <div class="hint" id="hs">
+          Close the RC app first, or it keeps control. Not on the hotspot yet?
+          Press <b>WAIT FOR ROBOT</b> and join <b>XG2WIFI_xxxxxx</b> — it links up
+          on its own.
+        </div>
+      </div>
+    </div>
+
+    <div class="card">
+      <h2>Drive — hold to move</h2>
+      <div class="body">
+        <div class="row" style="gap:22px;align-items:flex-start">
+          <div>
+            <div class="lbl" style="margin-bottom:6px">Translate</div>
+            <div class="pad">
+              <span class="blank"></span>
+              <button data-drive="lx" data-val="1"  title="Forward">▲</button>
+              <span class="blank"></span>
+              <button data-drive="ly" data-val="1"  title="Strafe left">◀</button>
+              <span class="blank"></span>
+              <button data-drive="ly" data-val="-1" title="Strafe right">▶</button>
+              <span class="blank"></span>
+              <button data-drive="lx" data-val="-1" title="Back">▼</button>
+              <span class="blank"></span>
+            </div>
+          </div>
+          <div>
+            <div class="lbl" style="margin-bottom:6px">Yaw / head</div>
+            <div class="pad" style="grid-template-columns:repeat(2,1fr);max-width:140px">
+              <button data-drive="rx" data-val="1"  title="Rotate left (in-place: look left)">↺</button>
+              <button data-drive="rx" data-val="-1" title="Rotate right (in-place: look right)">↻</button>
+              <button data-drive="ry" data-val="1"  title="In-place: look up">⌃</button>
+              <button data-drive="ry" data-val="-1" title="In-place: look down">⌄</button>
+            </div>
+          </div>
+        </div>
+
+        <div class="grid g4" style="align-items:center">
+          <span class="lbl">Gain <b id="gain-v" style="color:var(--teal)">0.20</b></span>
+          <button class="sm" data-gain="0.1">0.10</button>
+          <button class="sm on" data-gain="0.2">0.20</button>
+          <button class="sm" data-gain="0.4">0.40</button>
+        </div>
+
+        <div class="grid g2">
+          <div><div class="lbl">lx fwd <span id="v-lx">0.00</span></div><div class="vbar"><i id="b-lx"></i></div></div>
+          <div><div class="lbl">rx yaw <span id="v-rx">0.00</span></div><div class="vbar"><i id="b-rx"></i></div></div>
+        </div>
+
+        <div class="hint">
+          <kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> translate ·
+          <kbd>Q</kbd><kbd>E</kbd> yaw · <kbd>Space</kbd> stop ·
+          <kbd>Esc</kbd> e-stop. Release to stop — commands expire after 1 s by
+          design, and the watchdog zeroes the setpoint after 350 ms of silence.
+        </div>
+      </div>
+      <div class="safety">
+        <button class="btn-abort" id="btn-stop">STOP</button>
+        <button class="btn-estop" id="btn-estop">E-STOP</button>
+      </div>
+    </div>
+
+    <div class="card">
+      <h2>Map — odometry frame</h2>
+      <canvas id="map" width="900" height="440"></canvas>
+      <div class="body" style="padding-top:10px">
+        <div class="row" style="justify-content:space-between">
+          <span class="hint" id="map-info">no pose data</span>
+          <span class="row" style="gap:6px">
+            <button class="sm" id="map-fit">FIT</button>
+            <button class="sm" id="map-clear">CLEAR TRACE</button>
+          </span>
+        </div>
+      </div>
+    </div>
+
+    <div class="card">
+      <h2>Missions</h2>
+      <div class="body">
+        <div id="calib-box" class="netline">
+          <span class="dot d-warn"></span>
+          <span id="calib-txt">Run the axis check before your first mission — it
+            confirms <b>lx</b> really drives forward and that odometry agrees.</span>
+        </div>
+        <div class="row">
+          <button id="btn-calib">AXIS CHECK — drives forward ~30 cm</button>
+        </div>
+
+        <div class="lbl">Record by driving</div>
+        <div class="row">
+          <input id="mname" placeholder="Route name" size="18" aria-label="Mission name">
+          <button id="btn-rec">START RECORDING</button>
+        </div>
+        <div id="rec-panel" style="display:none">
+          <div class="grid g3" style="margin-bottom:8px">
+            <button id="btn-mark">MARK WAYPOINT</button>
+            <button id="btn-mark-cap">MARK CAPTURE</button>
+            <button class="sm" id="btn-undo">UNDO</button>
+          </div>
+          <div class="row">
+            <button id="btn-save">SAVE ROUTE</button>
+            <button class="sm" id="btn-cancel">CANCEL</button>
+            <span class="hint" id="rec-count">0 waypoints</span>
+          </div>
+          <div class="hint" style="margin-top:6px">
+            Drive to a spot, then mark it. <b>Capture</b> points get a tighter
+            tolerance and hold heading, so the framing repeats.
+          </div>
+        </div>
+
+        <div class="lbl">Saved routes</div>
+        <div id="mlist" class="hint">none yet</div>
+
+        <div id="run-panel" style="display:none">
+          <div class="netline" style="margin-top:10px">
+            <span class="dot d-ok"></span>
+            <span id="run-txt">—</span>
+          </div>
+          <div class="grid g3" style="margin-top:8px">
+            <button id="btn-pause">PAUSE</button>
+            <button id="btn-resume">RESUME</button>
+            <button id="btn-mabort">ABORT MISSION</button>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <div class="card">
+      <h2>Commands</h2>
+      <div class="body">
+        <div class="lbl">Control ownership</div>
+        <div class="grid g2">
+          <button data-post="/api/take_control">TAKE CONTROL</button>
+          <button data-post="/api/release_control">RELEASE</button>
+        </div>
+
+        <div class="lbl">Posture</div>
+        <div class="grid g4">
+          <button data-cmd="action/stand_up">Stand</button>
+          <button data-cmd="action/crawl">Crawl</button>
+          <button data-cmd="action/lie_down">Lie</button>
+          <button data-cmd="action/locked">Lock</button>
+          <button data-cmd="action/gait_walk">Gait</button>
+          <button data-cmd="action/slim">Slim</button>
+          <button data-cmd="action/climb">Climb</button>
+          <button data-cmd="action/dsb">DSB</button>
+        </div>
+
+        <div class="lbl">Mode</div>
+        <div class="grid g4">
+          <button data-cmd="mode/general">General</button>
+          <button data-cmd="mode/in_place">In-place</button>
+          <button data-cmd="mode/stair">Stair</button>
+          <button data-cmd="reverse_head_tail">Rev H/T</button>
+        </div>
+
+        <div class="lbl">Speed level — pin it before driving</div>
+        <div class="grid g3">
+          <button data-cmd="speed/low">Low · 1 m/s</button>
+          <button data-cmd="speed/medium">Med · 2 m/s</button>
+          <button data-cmd="speed/high">High · 3 m/s</button>
+        </div>
+
+        <div class="lbl">Lights</div>
+        <div class="grid g3">
+          <button id="l-front">Front</button>
+          <button id="l-back">Back</button>
+          <button id="l-auto">Auto</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ============ RIGHT ============ -->
+  <div class="col">
+    <div class="card">
+      <h2>Telemetry</h2>
+      <div class="body">
+        <table class="kv"><tbody id="tel"></tbody></table>
+      </div>
+    </div>
+
+    <div class="card">
+      <h2>Joint temperatures</h2>
+      <div class="body"><div class="temps" id="temps"></div></div>
+    </div>
+
+    <div class="card">
+      <h2>Faults</h2>
+      <div class="body"><div id="faults" class="hint">None reported.</div></div>
+    </div>
+
+    <div class="card">
+      <h2>SLAM maps</h2>
+      <div class="body">
+        <div id="slam-box" class="netline">
+          <span class="dot d-off"></span><span id="slam-txt">checking ROS 2…</span>
+        </div>
+        <div id="slam-issues" class="hint"></div>
+        <div class="row">
+          <button class="sm" id="btn-slam-check">RE-CHECK</button>
+          <button class="sm" id="btn-slam-help">HOW TO MAP</button>
+        </div>
+
+        <div class="row">
+          <button class="sm" id="btn-preflight">PREFLIGHT (robot + Orin NX)</button>
+        </div>
+        <div id="preflight" class="hint"></div>
+
+        <div class="lbl">Record a mapping run</div>
+        <div class="row">
+          <input id="rec-name" placeholder="Map name" size="10" aria-label="Recording name">
+          <label class="hint"><input type="checkbox" id="rec-rear" checked> rear LiDAR</label>
+          <label class="hint"><input type="checkbox" id="rec-odom" checked> /odom</label>
+        </div>
+        <div class="row">
+          <button id="btn-rec-start">START MAPPING</button>
+          <button id="btn-rec-stop" disabled>STOP &amp; CLOSE BAG</button>
+        </div>
+        <div id="rec-status" class="hint">idle</div>
+
+        <div class="lbl">Save a map from a SLAM point cloud</div>
+        <div class="row">
+          <input id="map-name" placeholder="Map name" size="10" aria-label="Map name">
+          <input id="map-pcd" placeholder="/path/to/scans.pcd" size="16" aria-label="PCD path">
+        </div>
+        <div class="row">
+          <button id="btn-map-save">SAVE MAP</button>
+          <span class="hint">Projects the cloud to a 2-D grid + preview.</span>
+        </div>
+
+        <div class="lbl">Localise on a map (missions in map frame)</div>
+        <div class="row">
+          <input id="loc-map" placeholder="Map name" size="10" aria-label="Map to localise on">
+          <input id="loc-x" placeholder="x" size="4" value="0"><input id="loc-y" placeholder="y" size="4" value="0">
+          <input id="loc-yaw" placeholder="yaw" size="4" value="0">
+        </div>
+        <div class="row">
+          <button id="btn-loc-start">START LOCALISING</button>
+          <button id="btn-loc-stop" disabled>STOP</button>
+        </div>
+        <div id="loc-status" class="hint">missions are using <b>odometry</b> (drifts)</div>
+
+        <div class="lbl">Saved maps</div>
+        <div id="maplist" class="hint">none yet</div>
+      </div>
+    </div>
+
+    <div class="card">
+      <h2>Frame log</h2>
+      <div id="log"></div>
+    </div>
+  </div>
+</div>
+
+<script>
+"use strict";
+
+const $ = id => document.getElementById(id);
+const post = (url, body) =>
+  fetch(url, {method:"POST", headers:{"Content-Type":"application/json"},
+              body: JSON.stringify(body || {})})
+    .then(r => r.json()).catch(e => ({ok:false, error:String(e)}));
+
+let connected = false;
+let estopActive = false;
+let gain = 0.2;
+
+/* ---------------- drive: the setpoint is published, never latched ------- */
+const keysHeld = new Set();
+const sp = {lx:0, ly:0, rx:0, ry:0};
+let lastSent = "";
+
+function recompute(){
+  const axes = {lx:0, ly:0, rx:0, ry:0};
+  for (const k of keysHeld){
+    const [axis, val] = k.split(":");
+    axes[axis] += parseFloat(val);
+  }
+  for (const a of ["lx","ly","rx","ry"]){
+    sp[a] = Math.max(-1, Math.min(1, axes[a])) * gain;
+  }
+  paintSetpoint();
+}
+
+function paintSetpoint(){
+  $("v-lx").textContent = sp.lx.toFixed(2);
+  $("v-rx").textContent = sp.rx.toFixed(2);
+  for (const [axis, el] of [["lx","b-lx"], ["rx","b-rx"]]){
+    const v = sp[axis], bar = $(el);
+    const pct = Math.abs(v) * 50;
+    bar.style.width = pct + "%";
+    bar.style.left = v >= 0 ? "50%" : (50 - pct) + "%";
+  }
+}
+
+/* The UI refreshes the setpoint at 20 Hz. The Python side re-sends it to the
+   robot at 50 Hz and zeroes it if this stops -- so a dead browser tab or a
+   stuck key cannot leave the robot driving. */
+setInterval(() => {
+  if (!connected) return;
+  const key = JSON.stringify(sp);
+  const moving = sp.lx || sp.ly || sp.rx || sp.ry;
+  if (!moving && key === lastSent) return;   // idle: let the watchdog hold zero
+  lastSent = key;
+  post("/api/velocity", sp);
+}, 50);
+
+function hold(axis, val, on, el){
+  const k = axis + ":" + val;
+  on ? keysHeld.add(k) : keysHeld.delete(k);
+  if (el) el.classList.toggle("held", on);
+  recompute();
+}
+
+document.querySelectorAll("[data-drive]").forEach(btn => {
+  const axis = btn.dataset.drive, val = btn.dataset.val;
+  const down = e => { e.preventDefault(); if (connected) hold(axis, val, true, btn); };
+  const up   = e => { e.preventDefault(); hold(axis, val, false, btn); };
+  btn.addEventListener("pointerdown", down);
+  btn.addEventListener("pointerup", up);
+  btn.addEventListener("pointercancel", up);
+  btn.addEventListener("pointerleave", up);
+});
+
+const KEYMAP = {w:["lx","1"], s:["lx","-1"], a:["ly","1"], d:["ly","-1"],
+                q:["rx","1"], e:["rx","-1"]};
+
+addEventListener("keydown", ev => {
+  if (ev.target.tagName === "INPUT") return;
+  const k = ev.key.toLowerCase();
+  if (k === "escape"){ ev.preventDefault(); doEstop(); return; }
+  if (k === " "){ ev.preventDefault(); allStop(); return; }
+  const m = KEYMAP[k];
+  if (m && connected && !ev.repeat){
+    ev.preventDefault();
+    hold(m[0], m[1], true, document.querySelector(`[data-drive="${m[0]}"][data-val="${m[1]}"]`));
+  }
+});
+
+addEventListener("keyup", ev => {
+  const m = KEYMAP[ev.key.toLowerCase()];
+  if (m) hold(m[0], m[1], false,
+              document.querySelector(`[data-drive="${m[0]}"][data-val="${m[1]}"]`));
+});
+
+// Losing the window must not leave a key stuck down.
+addEventListener("blur", allStop);
+document.addEventListener("visibilitychange", () => { if (document.hidden) allStop(); });
+
+function allStop(){
+  keysHeld.clear();
+  document.querySelectorAll(".pad button").forEach(b => b.classList.remove("held"));
+  recompute();
+  if (connected) post("/api/stop");
+}
+
+function doEstop(){
+  if (!connected) return;
+  allStop();
+  post("/api/estop", {on: !estopActive});
+}
+
+$("btn-stop").onclick = allStop;
+$("btn-estop").onclick = doEstop;
+
+document.querySelectorAll("[data-gain]").forEach(b => {
+  b.onclick = () => {
+    gain = parseFloat(b.dataset.gain);
+    $("gain-v").textContent = gain.toFixed(2);
+    document.querySelectorAll("[data-gain]").forEach(x => x.classList.remove("on"));
+    b.classList.add("on");
+    recompute();
+  };
+});
+
+/* ---------------- commands --------------------------------------------- */
+document.querySelectorAll("[data-cmd]").forEach(b => {
+  b.onclick = () => post("/api/command", {cmd: b.dataset.cmd});
+});
+document.querySelectorAll("[data-post]").forEach(b => {
+  b.onclick = () => post(b.dataset.post);
+});
+
+let lightState = {front:false, back:false, auto:false};
+$("l-front").onclick = () => post("/api/command",
+  {cmd: lightState.front ? "fill_light/front_light_off" : "fill_light/front_light_on"});
+$("l-back").onclick = () => post("/api/command",
+  {cmd: lightState.back ? "fill_light/back_light_off" : "fill_light/back_light_on"});
+$("l-auto").onclick = () => post("/api/command",
+  {cmd: lightState.auto ? "fill_light/light_auto_work_off" : "fill_light/light_auto_work_on"});
+
+/* ---------------- connect ---------------------------------------------- */
+document.querySelectorAll("[data-host]").forEach(b => {
+  b.onclick = () => { $("host").value = b.dataset.host; refreshNet(); };
+});
+
+/* Network preflight: tells "wrong Wi-Fi" apart from "robot not answering",
+   so the failure mode is actionable instead of a bare timeout. */
+async function refreshNet(){
+  const host = $("host").value.trim();
+  try{
+    const n = await fetch("/api/netcheck?host=" + encodeURIComponent(host))
+                    .then(r => r.json());
+    const el = $("net");
+    el.className = "netline " + (n.ready ? "ready" : "bad");
+    el.querySelector(".dot").className = "dot " + (n.ready ? "d-ok" : "d-warn");
+    $("net-txt").textContent = n.hint;
+  }catch(e){ /* server not up yet; the poller will retry */ }
+}
+$("host").addEventListener("change", refreshNet);
+refreshNet();
+setInterval(() => { if (!connected) refreshNet(); }, 3000);
+
+async function tryConnect(timeout){
+  return post("/api/connect", {host: $("host").value.trim(),
+                               port: parseInt($("port").value, 10),
+                               timeout: timeout});
+}
+
+$("btn-conn").onclick = async () => {
+  $("btn-conn").disabled = true;
+  $("btn-conn").textContent = "CONNECTING…";
+  const r = await tryConnect(5);
+  $("btn-conn").textContent = "CONNECT";
+  $("btn-conn").disabled = false;
+  if (!r.ok){
+    $("hs").innerHTML = `<span style="color:var(--crit)">${esc(r.error)}</span>` +
+      (r.net ? `<br>${esc(r.net.hint)}` : "");
+    refreshNet();
+  }
+};
+
+/* "Start the UI now, join the hotspot in a minute" -- retry until it answers. */
+let waiting = false;
+$("btn-wait").onclick = async () => {
+  if (waiting){ waiting = false; return; }
+  waiting = true;
+  $("btn-wait").classList.add("on");
+  let n = 0;
+  while (waiting && !connected){
+    n++;
+    $("btn-wait").textContent = `WAITING… (${n}) — click to stop`;
+    const r = await tryConnect(1.5);
+    if (r.ok) break;
+    await refreshNet();
+    await new Promise(res => setTimeout(res, 1500));
+  }
+  waiting = false;
+  $("btn-wait").classList.remove("on");
+  $("btn-wait").textContent = "WAIT FOR ROBOT";
+};
+
+$("btn-disc").onclick = () => { waiting = false; allStop(); post("/api/disconnect"); };
+
+/* ---------------- state stream ----------------------------------------- */
+const TEL_ROWS = [
+  ["Connection",    s => s.state],
+  ["Control source",s => s.control?.source_name],
+  ["Device type",   s => s.handshake?.device_type],
+  ["Serial",        s => s.handshake?.sn],
+  ["System ver",    s => s.handshake?.version?.system],
+  ["—1", null],
+  ["Mode",          s => s.robot?.mode],
+  ["Motion status", s => s.robot?.motion_status],
+  ["Speed level",   s => s.robot?.speed_level],
+  ["Head angle",    s => fmt(s.robot?.head_angle, 2, "°")],
+  ["Head direction",s => s.robot?.head_direction],
+  ["Mileage",       s => fmt(s.robot?.mileage, 1, " m")],
+  ["—2", null],
+  ["vx / vy / vyaw",s => `${fmt(s.robot?.vx,2)} / ${fmt(s.robot?.vy,2)} / ${fmt(s.robot?.vyaw,2)}`],
+  ["Position xyz",  s => (s.motion?.position || []).map(v => v.toFixed(2)).join(" ") || "—"],
+  ["Yaw (rpy z)",   s => fmt(s.motion?.rpy?.[2], 3, " rad")],
+  ["—3", null],
+  ["E-stop soft",   s => bool(s.robot?.estop_software, true)],
+  ["E-stop hard",   s => bool(s.robot?.estop_hardware, true)],
+  ["Batt 1",        s => s.battery?.present1
+        ? `${fmt(s.battery.power1,0,"%")} · ${fmt(s.battery.voltage1,1,"V")} · ${fmt(s.battery.current1,2,"A")}`
+        : "absent"],
+  ["Batt 2",        s => s.battery?.present2
+        ? `${fmt(s.battery.power2,0,"%")} · ${fmt(s.battery.voltage2,1,"V")}`
+        : "absent"],
+  ["—4", null],
+  ["Link RTT",      s => s.link?.rtt_ms != null ? s.link.rtt_ms + " ms" : "—"],
+  ["Silent for",    s => s.link?.silent_s != null ? s.link.silent_s + " s" : "—"],
+  ["TX / RX frames",s => `${s.link?.tx ?? 0} / ${s.link?.rx ?? 0}`],
+];
+
+function fmt(v, dp, suffix){
+  if (v === null || v === undefined) return "—";
+  return Number(v).toFixed(dp) + (suffix || "");
+}
+function bool(v, dangerIfTrue){
+  if (v === null || v === undefined) return "—";
+  const cls = v ? (dangerIfTrue ? "critv" : "okv") : "";
+  return `<span class="${cls}">${v ? "ACTIVE" : "clear"}</span>`;
+}
+
+let telBuilt = false;
+function buildTel(){
+  $("tel").innerHTML = TEL_ROWS.map(([k]) =>
+    k.startsWith("—")
+      ? `<tr><td colspan="2" style="padding:5px 0"><div style="height:1px;background:var(--line)"></div></td></tr>`
+      : `<tr><td>${k}</td><td id="tv-${cssKey(k)}">—</td></tr>`).join("");
+  telBuilt = true;
+}
+const cssKey = k => k.replace(/[^a-z0-9]+/gi, "-").toLowerCase();
+
+let prefilled = false;
+function render(s){
+  if (!telBuilt) buildTel();
+
+  // Adopt whatever target the server was launched with, so --host/--port on
+  // the command line is what the UI actually connects to.
+  if (!prefilled && s.host){
+    prefilled = true;
+    if (document.activeElement !== $("host")) $("host").value = s.host;
+    if (document.activeElement !== $("port")) $("port").value = s.port;
+    refreshNet();
+  }
+
+  connected = !!s.connected;
+  $("btn-conn").disabled = connected;
+  $("btn-disc").disabled = !connected;
+  document.querySelectorAll("[data-cmd],[data-post],.pad button,#btn-stop,#btn-estop")
+    .forEach(b => b.disabled = !connected);
+
+  // --- authority strip ---
+  const held = s.control?.held;
+  const srcName = s.control?.source_name || "—";
+  let dot = "d-off", label = "DISCONNECTED";
+  if (connected){
+    if (held){ dot = "d-ok"; label = "YOU HOLD CONTROL"; }
+    else if (s.control?.source === 1){ dot = "d-warn"; label = "APP HAS CONTROL"; }
+    else { dot = "d-warn"; label = "NO CONTROLLER"; }
+  }
+  $("s-ctrl").innerHTML = `<span class="dot ${dot}"></span><b>${label}</b>`;
+
+  const sl = s.robot?.speed_level;
+  $("s-speed").textContent = sl ? sl.toUpperCase() : "—";
+  $("s-speed").className = (sl === "high" || sl === "medium") ? "warnv" : "";
+  $("s-mode").textContent   = (s.robot?.mode || "—").toUpperCase();
+  $("s-motion").textContent = (s.robot?.motion_status || "—").toUpperCase();
+
+  const rtt = s.link?.rtt_ms;
+  $("s-rtt").textContent = rtt != null ? rtt.toFixed(0) + " ms" : "—";
+  $("s-rtt").className = rtt == null ? "" : rtt > 250 ? "critv" : rtt > 120 ? "warnv" : "";
+
+  const b1 = s.battery?.power1, b2 = s.battery?.power2;
+  $("s-batt").textContent = b1 != null
+    ? `${b1.toFixed(0)}%` + (s.battery?.present2 ? ` / ${(b2||0).toFixed(0)}%` : "")
+    : "—";
+  $("s-batt").className = (b1 != null && b1 < 20) ? "critv" : (b1 != null && b1 < 30) ? "warnv" : "";
+
+  // --- banners ---
+  estopActive = !!(s.robot?.estop_software || s.robot?.estop_hardware);
+  $("btn-estop").textContent = estopActive ? "CLEAR E-STOP" : "E-STOP";
+  $("btn-estop").classList.toggle("clear", estopActive);
+
+  const crit = $("ban-crit"), warn = $("ban-warn");
+  if (estopActive){
+    crit.className = "banner crit on";
+    crit.textContent = "⚠ EMERGENCY STOP ACTIVE — the robot will not respond to motion commands";
+  } else if (s.control?.lost){
+    crit.className = "banner crit on";
+    crit.textContent = "⚠ CONTROL LOST — the App preempted the SDK. Motion halted.";
+  } else { crit.className = "banner crit"; }
+
+  if (connected && !held && !estopActive){
+    warn.className = "banner warn on";
+    warn.textContent = `Control source is ${srcName} — motion commands will be ignored. Press TAKE CONTROL.`;
+  } else { warn.className = "banner warn"; }
+
+  // --- telemetry table ---
+  for (const [k, fn] of TEL_ROWS){
+    if (!fn) continue;
+    const el = $("tv-" + cssKey(k));
+    if (el){
+      const v = fn(s);
+      el.innerHTML = (v === undefined || v === null || v === "") ? "—" : v;
+    }
+  }
+
+  // --- joint temps ---
+  const mt = s.robot?.motor_temp || {};
+  const names = Object.keys(mt).sort();
+  $("temps").innerHTML = names.length
+    ? names.map(n => {
+        const t = mt[n];
+        const cls = t >= 70 ? "critv" : t >= 55 ? "warnv" : "";
+        return `<div><span>${n}</span><b class="${cls}">${Math.round(t)}</b></div>`;
+      }).join("")
+    : `<div style="grid-column:1/-1;color:var(--muted)">no data</div>`;
+
+  // --- faults ---
+  const f = s.faults || [];
+  $("faults").innerHTML = f.length
+    ? f.map(x => {
+        const lv = x.level ?? 0;
+        const cls = lv >= 3 ? "critv" : lv >= 2 ? "critv" : "warnv";
+        return `<div class="${cls}">L${lv} ${x.module||"?"}/${x.submodule||"?"} — ${x.fault||"?"}</div>`;
+      }).join("")
+    : `<span style="color:var(--muted)">None reported.</span>`;
+
+  // --- light toggles ---
+  lightState = {front: !!s.robot?.light_front, back: !!s.robot?.light_back,
+                auto: !!s.robot?.light_auto};
+  $("l-front").classList.toggle("on", lightState.front);
+  $("l-back").classList.toggle("on", lightState.back);
+  $("l-auto").classList.toggle("on", lightState.auto);
+
+  // --- mission ---
+  const ms = s.mission || {state:"IDLE"};
+  const missionRunning = ms.state === "RUNNING";
+  const missionActive = missionRunning || ms.state === "PAUSED";
+
+  $("run-panel").style.display = missionActive ? "" : "none";
+  if (missionActive){
+    activeWaypoints = activeWaypoints || null;
+    const wp = ms.waypoint;
+    $("run-txt").textContent =
+      `${ms.state} · ${ms.mission_name} · step ${ms.index+1}/${ms.total}` +
+      (wp ? ` → ${wp.name}` : "") +
+      (ms.distance != null ? ` · ${ms.distance} m to go` : "") +
+      ` · fwd ${ms.cmd.fwd} yaw ${ms.cmd.yaw}`;
+  } else if (ms.state === "ABORTED" || ms.state === "COMPLETED"){
+    $("run-txt").textContent = `${ms.state}${ms.reason ? " — " + ms.reason : ""}`;
+  }
+
+  // While the executor is driving, the manual pad must not fight it.
+  if (missionRunning){
+    document.querySelectorAll(".pad button").forEach(b => b.disabled = true);
+    if (keysHeld.size) allStop();
+  }
+
+  // --- recording ---
+  const rec = s.recording;
+  $("rec-panel").style.display = rec ? "" : "none";
+  $("btn-rec").classList.toggle("on", !!rec);
+  $("btn-rec").textContent = rec ? "RECORDING…" : "START RECORDING";
+  $("btn-rec").disabled = !connected || !!rec;
+  if (rec) $("rec-count").textContent = `${rec.count} waypoint${rec.count===1?"":"s"}`;
+
+  // --- calibration ---
+  const cal = s.calib || {};
+  const box = $("calib-box");
+  if (cal.state === "RUNNING"){
+    box.className = "netline";
+    $("calib-txt").textContent = "Axis check running — robot is driving forward…";
+  } else if (cal.result && cal.result.verdict){
+    const good = cal.result.ok;
+    box.className = "netline " + (good ? "ok" : "bad");
+    $("calib-txt").textContent =
+      `${cal.result.verdict.toUpperCase()} — moved ${cal.result.moved_m} m ` +
+      `(along ${cal.result.along_m}, across ${cal.result.across_m}). ${cal.result.note}`;
+  }
+  $("btn-calib").disabled = !connected || cal.state === "RUNNING" || missionActive;
+
+  // mission buttons need control + connection
+  ["btn-rec","btn-mark","btn-mark-cap","btn-save","btn-undo","btn-cancel"]
+    .forEach(id => { const b=$(id); if (b && !rec && id!=="btn-rec") b.disabled = !connected; });
+
+  drawMap(s);
+
+  // --- highlight active mode / speed ---
+  document.querySelectorAll("[data-cmd]").forEach(b => {
+    const c = b.dataset.cmd;
+    let on = false;
+    if (c.startsWith("mode/")) on = s.robot?.mode === c.slice(5).replace("navigation","nav");
+    if (c.startsWith("speed/")) on = s.robot?.speed_level === c.slice(6).replace("low","slow");
+    b.classList.toggle("on", on);
+  });
+}
+
+/* ---------------- log --------------------------------------------------- */
+const logEl = $("log");
+function appendLog(lines){
+  const atBottom = logEl.scrollHeight - logEl.scrollTop - logEl.clientHeight < 40;
+  for (const l of lines){
+    const d = document.createElement("div");
+    d.className = l.dir + (/error|FAULT|LOST/i.test(l.label) ? " lvl-err" : "");
+    const ts = new Date(l.t * 1000).toTimeString().slice(0, 8);
+    d.innerHTML = `<span class="t">${ts}</span>` +
+                  `<span class="tag">${l.dir.toUpperCase()}</span>` +
+                  `<span class="msg">${esc(l.label)}</span>` +
+                  (l.detail ? `<span class="det">${esc(l.detail)}</span>` : "");
+    logEl.appendChild(d);
+  }
+  while (logEl.childElementCount > 400) logEl.removeChild(logEl.firstChild);
+  if (atBottom) logEl.scrollTop = logEl.scrollHeight;
+}
+const esc = s => String(s).replace(/[&<>]/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;"}[c]));
+
+/* ================= MAP ================================================== */
+const cv = $("map"), cx = cv.getContext("2d");
+let trace = [], view = {cx:0, cy:0, scale:40}, autoFit = true;
+
+async function pullTrace(){
+  try{ trace = (await fetch("/api/trace").then(r=>r.json())).trace || []; }
+  catch(e){}
+}
+setInterval(() => { if (connected) pullTrace(); }, 700);
+
+$("map-fit").onclick = () => { autoFit = true; };
+$("map-clear").onclick = () => { trace = []; };
+
+function fitView(pts){
+  if (!pts.length) return;
+  let x0=1e9,y0=1e9,x1=-1e9,y1=-1e9;
+  for (const p of pts){ x0=Math.min(x0,p[0]); x1=Math.max(x1,p[0]);
+                        y0=Math.min(y0,p[1]); y1=Math.max(y1,p[1]); }
+  const pad = 1.5;
+  const w = Math.max(x1-x0, 2) + pad*2, h = Math.max(y1-y0, 2) + pad*2;
+  view.cx = (x0+x1)/2; view.cy = (y0+y1)/2;
+  view.scale = Math.min(cv.width/w, cv.height/h);
+}
+
+// world (x fwd, y left) -> screen. y is flipped so left is up-screen.
+const sx = wx => cv.width/2  + (wx - view.cx) * view.scale;
+const sy = wy => cv.height/2 - (wy - view.cy) * view.scale;
+
+function drawMap(s){
+  const wps = (s.recording?.waypoints) || activeWaypoints || [];
+  const pose = s.pose;
+  const pts = trace.concat(wps.map(w => [w.x, w.y]));
+  if (pose) pts.push([pose[0], pose[1]]);
+  if (autoFit) fitView(pts);
+
+  cx.clearRect(0,0,cv.width,cv.height);
+  cx.fillStyle = "#0D1116"; cx.fillRect(0,0,cv.width,cv.height);
+
+  // 1 m grid
+  const step = view.scale >= 26 ? 1 : view.scale >= 12 ? 2 : 5;
+  cx.strokeStyle = "#161E26"; cx.lineWidth = 1;
+  const x0 = Math.floor((view.cx - cv.width/2/view.scale)/step)*step;
+  const x1 = view.cx + cv.width/2/view.scale;
+  const y0 = Math.floor((view.cy - cv.height/2/view.scale)/step)*step;
+  const y1 = view.cy + cv.height/2/view.scale;
+  cx.beginPath();
+  for (let x=x0; x<=x1; x+=step){ cx.moveTo(sx(x),0); cx.lineTo(sx(x),cv.height); }
+  for (let y=y0; y<=y1; y+=step){ cx.moveTo(0,sy(y)); cx.lineTo(cv.width,sy(y)); }
+  cx.stroke();
+
+  // origin
+  cx.strokeStyle = "#243039"; cx.lineWidth = 1.5;
+  cx.beginPath(); cx.moveTo(sx(0)-7,sy(0)); cx.lineTo(sx(0)+7,sy(0));
+  cx.moveTo(sx(0),sy(0)-7); cx.lineTo(sx(0),sy(0)+7); cx.stroke();
+
+  // driven trace
+  if (trace.length > 1){
+    cx.strokeStyle = "#2E4650"; cx.lineWidth = 2; cx.beginPath();
+    trace.forEach((p,i) => i ? cx.lineTo(sx(p[0]),sy(p[1])) : cx.moveTo(sx(p[0]),sy(p[1])));
+    cx.stroke();
+  }
+
+  // planned route
+  if (wps.length > 1){
+    cx.strokeStyle = "#3FB6C1"; cx.lineWidth = 2; cx.setLineDash([6,4]);
+    cx.beginPath();
+    wps.forEach((w,i) => i ? cx.lineTo(sx(w.x),sy(w.y)) : cx.moveTo(sx(w.x),sy(w.y)));
+    cx.stroke(); cx.setLineDash([]);
+  }
+
+  // waypoints
+  const cur = s.mission?.state === "RUNNING" ? s.mission.index : -1;
+  wps.forEach((w,i) => {
+    const X = sx(w.x), Y = sy(w.y);
+    const done = cur >= 0 && i < cur, now = i === cur;
+    cx.beginPath(); cx.arc(X, Y, now ? 9 : 6, 0, 7);
+    if (w.kind === "capture"){ cx.fillStyle = done ? "#46A96E" : now ? "#3FB6C1" : "#2A6F77"; cx.fill(); }
+    else { cx.strokeStyle = done ? "#46A96E" : now ? "#3FB6C1" : "#4A5661"; cx.lineWidth = 2; cx.stroke(); }
+    if (now){ cx.strokeStyle="#3FB6C1"; cx.lineWidth=1.5;
+              cx.beginPath(); cx.arc(X,Y,15,0,7); cx.stroke(); }
+    cx.fillStyle = "#78848F"; cx.font = "10px ui-monospace,monospace";
+    cx.fillText(String(i+1), X+11, Y-8);
+  });
+
+  // robot
+  if (pose){
+    const X = sx(pose[0]), Y = sy(pose[1]), a = -pose[2];
+    cx.save(); cx.translate(X,Y); cx.rotate(a);
+    cx.fillStyle = "#3FB6C1"; cx.beginPath();
+    cx.moveTo(13,0); cx.lineTo(-7,7); cx.lineTo(-7,-7); cx.closePath(); cx.fill();
+    cx.restore();
+    cx.strokeStyle = "rgba(63,182,193,.35)"; cx.lineWidth=1;
+    cx.beginPath(); cx.arc(X,Y,17,0,7); cx.stroke();
+  }
+
+  // scale bar
+  cx.strokeStyle = "#4A5661"; cx.fillStyle = "#78848F";
+  cx.lineWidth = 2; cx.beginPath();
+  cx.moveTo(12, cv.height-14); cx.lineTo(12 + view.scale*step, cv.height-14); cx.stroke();
+  cx.font = "10px ui-monospace,monospace";
+  cx.fillText(step + " m", 14, cv.height-20);
+
+  $("map-info").textContent = pose
+    ? `x ${pose[0].toFixed(2)}  y ${pose[1].toFixed(2)}  yaw ${(pose[2]*180/Math.PI).toFixed(0)}°  ·  ${trace.length} trace pts`
+    : "no pose data — enable sensor 30 (motion) or check the connection";
+}
+
+/* ================= MISSIONS ============================================ */
+let activeWaypoints = null, missionsCache = [];
+
+async function refreshMissions(){
+  try{
+    const r = await fetch("/api/missions").then(x=>x.json());
+    missionsCache = r.missions || [];
+  }catch(e){ return; }
+  $("mlist").innerHTML = missionsCache.length ? "" : "none yet";
+  for (const m of missionsCache){
+    const d = document.createElement("div");
+    d.className = "mrow";
+    const when = new Date(m.created_at*1000).toLocaleString();
+    d.innerHTML = `<span class="nm">${esc(m.name)}</span>
+      <span class="ct">${m.waypoints.length} wp · ${esc(when)}</span>`;
+    const run = document.createElement("button");
+    run.textContent = "RUN"; run.onclick = () => runMission(m.id);
+    const show = document.createElement("button");
+    show.textContent = "SHOW";
+    show.onclick = () => { activeWaypoints = m.waypoints; autoFit = true; };
+    const del = document.createElement("button");
+    del.textContent = "✕";
+    del.onclick = async () => {
+      if (!confirm(`Delete "${m.name}"?`)) return;
+      await post("/api/mission/delete", {id:m.id}); refreshMissions();
+    };
+    d.append(run, show, del);
+    $("mlist").appendChild(d);
+  }
+}
+
+async function runMission(id){
+  const m = missionsCache.find(x => x.id === id);
+  if (m && !confirm(
+      `Run "${m.name}"?\n\n${m.waypoints.length} waypoints, autonomous.\n\n` +
+      `The robot will drive itself. Stand clear and keep a hand on the ` +
+      `physical e-stop.`)) return;
+  activeWaypoints = m ? m.waypoints : null;
+  const r = await post("/api/mission/run", {id});
+  if (!r.ok) alert("Could not start: " + r.error);
+}
+
+$("btn-pause").onclick  = () => post("/api/mission/pause");
+$("btn-resume").onclick = () => post("/api/mission/resume");
+$("btn-mabort").onclick = () => post("/api/mission/abort");
+
+/* ---- recording ---- */
+$("btn-rec").onclick = async () => {
+  await post("/api/record/start", {name: $("mname").value.trim() || "Recorded route"});
+};
+$("btn-mark").onclick     = () => post("/api/record/mark", {kind:"transit"});
+$("btn-mark-cap").onclick = () => post("/api/record/mark", {kind:"capture"});
+$("btn-undo").onclick     = () => post("/api/record/undo");
+$("btn-cancel").onclick   = () => post("/api/record/cancel");
+$("btn-save").onclick = async () => {
+  const r = await post("/api/record/finish");
+  if (!r.ok) return alert(r.error);
+  refreshMissions();
+};
+
+/* ---- axis calibration ---- */
+$("btn-calib").onclick = async () => {
+  if (!confirm("The robot will drive forward about 30 cm.\n\n" +
+               "It must be standing, in general mode, with clear space ahead " +
+               "and your hand on the physical e-stop.\n\nProceed?")) return;
+  const r = await post("/api/calibrate", {});
+  if (!r.ok) alert(r.error);
+};
+
+/* ================= SLAM MAPS =========================================== */
+async function slamCheck(){
+  try{
+    const s = await fetch("/api/slam/check").then(r=>r.json());
+    const box = $("slam-box");
+    box.className = "netline " + (s.ready ? "ready" : "bad");
+    box.querySelector(".dot").className = "dot " + (s.ready ? "d-ok" : "d-warn");
+    const seen = (s.topics||[]).length;
+    $("slam-txt").textContent = s.ready
+      ? `Ready to map — /front_lidar and /odom both visible (${seen} topics).`
+      : `Not ready to map (${seen} ROS topics visible).`;
+    $("slam-issues").innerHTML = (s.issues||[])
+      .map(i => `• ${esc(i)}`).join("<br>");
+  }catch(e){
+    $("slam-txt").textContent = "could not query the ROS 2 environment";
+  }
+}
+$("btn-slam-check").onclick = slamCheck;
+
+$("btn-slam-help").onclick = () => alert(
+`MAKE A MAP — no ROS 2 needed on this laptop.
+
+Everything runs on the robot's Orin NX, which already has ROS 2 Humble
+and sees both LiDARs. Four commands, in a normal terminal:
+
+  python3 tools/d1max_map.py doctor        can we reach it? what's there?
+  python3 tools/d1max_map.py record lab    records while you drive
+  python3 tools/d1max_map.py install-slam  one-time, builds FAST-LIO2
+  python3 tools/d1max_map.py build lab     runs SLAM over the recording
+  python3 tools/d1max_map.py fetch lab     pulls it back + makes the 2-D grid
+
+First run needs:   sudo apt install -y openssh-client sshpass
+And if conda is active:   conda deactivate
+
+While recording, drive HERE in this console:
+  - Speed LOW, gentle inputs
+  - Turn slowly — fast spins break LiDAR-inertial SLAM
+  - CLOSE THE LOOP, come back to where you started
+  - Cover walls, corners, doorways
+
+The map then appears in SAVED MAPS below.
+Full detail: docs/dev/07-slam-mapping-howto.md`);
+
+async function refreshMaps(){
+  try{
+    const r = await fetch("/api/maps").then(x=>x.json());
+    const maps = r.maps || [];
+    const box = $("maplist");
+    box.innerHTML = maps.length ? "" : "none yet";
+    for (const m of maps){
+      const d = document.createElement("div");
+      d.className = "mrow";
+      d.style.flexWrap = "wrap";
+      const dim = m.width ? `${m.width}×${m.height} @ ${m.resolution} m` : "no grid";
+      d.innerHTML = `<span class="nm">${esc(m.name)}</span><span class="ct">${esc(dim)}</span>`;
+      if (m.has_png){
+        const img = document.createElement("img");
+        img.src = "/api/map/preview/" + encodeURIComponent(m.name);
+        img.style.cssText = "width:100%;border:1px solid var(--line);border-radius:3px;margin-top:5px;image-rendering:pixelated";
+        d.appendChild(img);
+      }
+      box.appendChild(d);
+    }
+  }catch(e){}
+}
+
+$("btn-map-save").onclick = async () => {
+  const name = $("map-name").value.trim();
+  const pcd = $("map-pcd").value.trim();
+  if (!name) return alert("Give the map a name.");
+  $("btn-map-save").disabled = true;
+  const r = await post("/api/slam/save", {name, pcd: pcd || null});
+  $("btn-map-save").disabled = false;
+  if (!r.ok) return alert("Save failed: " + r.error);
+  refreshMaps();
+};
+
+/* ---------------- mapping runs (recorded on the Orin NX) ---------------- */
+function fmtBytes(n){
+  if (!n) return "0 B";
+  const u = ["B","KB","MB","GB"]; let i = 0;
+  while (n >= 1024 && i < u.length-1){ n /= 1024; i++; }
+  return n.toFixed(i ? 1 : 0) + " " + u[i];
+}
+function fmtDur(s){
+  s = Math.floor(s||0);
+  return String(Math.floor(s/60)).padStart(2,"0") + ":" + String(s%60).padStart(2,"0");
+}
+
+let recPoll = null;
+
+function renderRec(st){
+  const el = $("rec-status");
+  if (!st || (!st.name && !st.error)){ el.textContent = "idle"; return; }
+  if (st.error){
+    el.innerHTML = '<span style="color:#f66">' + String(st.error).replace(/</g,"&lt;") + '</span>';
+  } else if (st.starting){
+    el.textContent = "starting…";
+  } else if (st.running){
+    const odom = st.odom_ok === false ? "  ·  /odom MISSING (LiDAR+IMU only)" : "";
+    el.textContent = "recording '" + st.name + "'  ·  " + fmtDur(st.elapsed) +
+                     "  ·  " + fmtBytes(st.bytes) + odom;
+  } else if (st.name){
+    let t = "stopped '" + st.name + "'  ·  " + fmtDur(st.elapsed) + "  ·  " + fmtBytes(st.bytes);
+    if (st.metadata_ok === false) t += "  ·  BAG MAY NOT REPLAY";
+    el.textContent = t;
+  }
+  $("btn-rec-start").disabled = !!st.running || !!st.starting;
+  $("btn-rec-stop").disabled  = !st.running;
+}
+
+async function pollRec(){
+  try { renderRec(await fetch("/api/slam/status").then(r=>r.json())); }
+  catch(e){ /* console may be mid-restart */ }
+}
+
+$("btn-rec-start").onclick = async () => {
+  const name = $("rec-name").value.trim();
+  if (!name) return alert("Give the run a name.");
+  $("btn-rec-start").disabled = true;
+  $("rec-status").textContent = "starting… (pushing the odometry bridge to the Orin NX)";
+  const r = await post("/api/slam/start", {
+    name, rear: $("rec-rear").checked, odom: $("rec-odom").checked});
+  if (!r.ok){ renderRec({error: r.error}); $("btn-rec-start").disabled = false; return; }
+  renderRec(r.status);
+  if (!recPoll) recPoll = setInterval(pollRec, 2000);
+};
+
+$("btn-rec-stop").onclick = async () => {
+  $("btn-rec-stop").disabled = true;
+  $("rec-status").textContent = "stopping (interrupting the recorder so the bag closes cleanly)…";
+  const r = await post("/api/slam/stop", {});
+  if (recPoll){ clearInterval(recPoll); recPoll = null; }
+  if (!r.ok){ renderRec({error: r.error}); return; }
+  renderRec(r.status);
+  if (!$("map-name").value) $("map-name").value = r.status.name || "";
+};
+
+/* ---------------- preflight: check the real chain, on the right boxes --- */
+$("btn-preflight").onclick = async () => {
+  const el = $("preflight");
+  el.textContent = "checking robot, route, Orin NX, lidar, FAST-LIO…";
+  $("btn-preflight").disabled = true;
+  let r;
+  try { r = await fetch("/api/preflight").then(x=>x.json()); }
+  catch(e){ el.textContent = "preflight failed: " + e; $("btn-preflight").disabled=false; return; }
+  $("btn-preflight").disabled = false;
+
+  const mark = {ok:"✓", warn:"!", fail:"✗", skip:"·"};
+  const col  = {ok:"#5c5", warn:"#db4", fail:"#f66", skip:"#666"};
+  el.innerHTML = (r.rows||[]).map(row =>
+    `<div style="color:${col[row.state]}">${mark[row.state]} ${row.label}` +
+    (row.detail ? `<div style="color:#888;margin-left:1.2em">${
+        String(row.detail).replace(/</g,"&lt;")}</div>` : "") +
+    ((row.state==="fail"||row.state==="warn") && row.fix
+       ? `<div style="color:#db4;margin-left:1.2em">→ ${
+            String(row.fix).replace(/</g,"&lt;").replace(/\n/g,"<br>&nbsp;&nbsp;")}</div>` : "") +
+    `</div>`).join("") +
+    `<div style="margin-top:.5em">record: <b>${r.can_record?"YES":"no"}</b> · ` +
+    `build map: <b>${r.can_build_map?"YES":"no"}</b> · ` +
+    `localise: <b>${r.can_localize?"YES":"no"}</b></div>`;
+};
+
+/* ---------------- localisation: swap missions onto the map frame -------- */
+let locPoll = null;
+
+function renderLoc(st){
+  const el = $("loc-status");
+  if (!st){ el.textContent = "—"; return; }
+  if (st.error){
+    el.innerHTML = '<span style="color:#f66">' + String(st.error).replace(/</g,"&lt;") + '</span>';
+  } else if (st.running && st.ready){
+    const conv = st.converged ? "" : '  <span style="color:#db4">(converging…)</span>';
+    el.innerHTML = `map frame <b>${st.map}</b> · x=${st.x} y=${st.y} yaw=${st.yaw}` +
+                   ` · spread ${st.spread} m${conv}`;
+  } else if (st.running){
+    el.textContent = "localiser up, waiting for a fix…";
+  } else {
+    el.innerHTML = "missions are using <b>odometry</b> (drifts)";
+  }
+  $("btn-loc-start").disabled = !!st.running;
+  $("btn-loc-stop").disabled  = !st.running;
+}
+
+$("btn-loc-start").onclick = async () => {
+  const map = $("loc-map").value.trim();
+  if (!map) return alert("Which map? Use a name from Saved maps.");
+  $("btn-loc-start").disabled = true;
+  $("loc-status").textContent = "starting the localiser on the Orin NX…";
+  const r = await post("/api/localize/start", {
+    map, x: parseFloat($("loc-x").value)||0,
+    y: parseFloat($("loc-y").value)||0, yaw: parseFloat($("loc-yaw").value)||0});
+  if (!r.ok){ renderLoc({error: r.error}); $("btn-loc-start").disabled=false; return; }
+  renderLoc(r.status);
+  if (!locPoll) locPoll = setInterval(pollLoc, 1000);
+};
+
+$("btn-loc-stop").onclick = async () => {
+  $("btn-loc-stop").disabled = true;
+  const r = await post("/api/localize/stop", {});
+  if (locPoll){ clearInterval(locPoll); locPoll = null; }
+  renderLoc(r.status || {running:false});
+};
+
+async function pollLoc(){
+  try { renderLoc(await fetch("/api/localize/status").then(r=>r.json())); }
+  catch(e){ /* console may be restarting */ }
+}
+
+slamCheck(); refreshMaps(); pollRec(); pollLoc();
+setInterval(() => { if (!document.hidden) refreshMaps(); }, 15000);
+
+/* ---------------- SSE with reconnect ------------------------------------ */
+let es = null;
+function openStream(){
+  es = new EventSource("/api/events");
+  es.onmessage = ev => {
+    const d = JSON.parse(ev.data);
+    if (d.state) render(d.state);
+    if (d.log && d.log.length) appendLog(d.log);
+  };
+  es.onerror = () => { es.close(); connected = false; setTimeout(openStream, 1200); };
+}
+openStream();
+refreshMissions();
+setInterval(() => { if (!document.hidden) refreshMissions(); }, 8000);
+</script>
+</body>
+</html>
